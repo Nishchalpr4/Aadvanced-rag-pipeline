@@ -130,7 +130,162 @@ print(result['scores'])              # Relevance scores
 
 ---
 
-## 🎯 Configuration Options
+## �️ Architecture Pipeline
+
+### Complete RAG Flow
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                     USER QUESTION                                       │
+│                  "What is machine learning?"                            │
+└────────────────────────────┬────────────────────────────────────────────┘
+                             │
+                             ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STEP 1: EMBEDDING THE QUESTION                                        │
+│  ────────────────────────────────                                       │
+│  Convert text to numerical vector using embedding model                │
+│  Example: "What is machine learning?" → [0.23, 0.89, ..., 0.12]      │
+│  (384 numbers representing semantic meaning)                           │
+└────────────────────────────┬────────────────────────────────────────────┘
+                             │
+                             ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STEP 2: SEARCH VECTOR DATABASE                                        │
+│  ──────────────────────────────                                         │
+│  Compare question vector with all document vectors                     │
+│  Calculate similarity (cosine similarity: 0.0 to 1.0)                  │
+│                                                                         │
+│  Document A: [0.24, 0.88, ..., 0.14] → Similarity: 0.92 ⭐⭐⭐⭐⭐    │
+│  Document B: [0.15, 0.45, ..., 0.67] → Similarity: 0.45 ⭐⭐          │
+│  Document C: [0.91, 0.12, ..., 0.33] → Similarity: 0.12 ⭐            │
+└────────────────────────────┬────────────────────────────────────────────┘
+                             │
+                             ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STEP 3: RETRIEVE TOP-K DOCUMENTS                                      │
+│  ────────────────────────────────                                       │
+│  Take the most similar documents (default: top 3)                      │
+│                                                                         │
+│  🥇 Document A (92% match):                                            │
+│     "Machine learning is a subset of AI that learns from data..."      │
+│                                                                         │
+│  🥈 Document E (87% match):                                            │
+│     "ML enables systems to improve without explicit programming..."    │
+│                                                                         │
+│  🥉 Document B (82% match):                                            │
+│     "Learning algorithms discover patterns in training data..."        │
+└────────────────────────────┬────────────────────────────────────────────┘
+                             │
+                             ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STEP 4: CREATE AUGMENTED PROMPT                                       │
+│  ──────────────────────────────                                         │
+│  Combine original question with retrieved context                      │
+│                                                                         │
+│  "You are a helpful AI assistant.                                      │
+│                                                                         │
+│   CONTEXT FROM KNOWLEDGE BASE:                                         │
+│   [Document A content]                                                 │
+│   [Document E content]                                                 │
+│   [Document B content]                                                 │
+│                                                                         │
+│   USER QUESTION: What is machine learning?                            │
+│                                                                         │
+│   Based on the context, provide an answer."                           │
+└────────────────────────────┬────────────────────────────────────────────┘
+                             │
+                             ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STEP 5: SEND TO GROQ LLM                                              │
+│  ──────────────────────                                                 │
+│  Groq API Request:                                                      │
+│  Model: mixtral-8x7b-32768                                             │
+│  Input: Augmented prompt (150-200 tokens)                             │
+│  Max output: 1024 tokens                                               │
+└────────────────────────────┬────────────────────────────────────────────┘
+                             │
+                             ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STEP 6: GENERATE ANSWER                                               │
+│  ────────────────────────                                               │
+│  LLM generates answer grounded in retrieved context                    │
+│                                                                         │
+│  "Machine learning is a subset of artificial intelligence that        │
+│   focuses on developing algorithms and statistical models that        │
+│   enable computers to learn from data. Unlike traditional             │
+│   programming, ML systems improve their performance through            │
+│   experience and pattern discovery in data..."                        │
+└────────────────────────────┬────────────────────────────────────────────┘
+                             │
+                             ▼
+┌─────────────────────────────────────────────────────────────────────────┐
+│  STEP 7: RETURN RESULT WITH SOURCES                                    │
+│  ──────────────────────────────────                                     │
+│  {                                                                      │
+│    "answer": "Machine learning is...",                                 │
+│    "sources": ["Document A", "Document E", "Document B"],             │
+│    "relevance_scores": [0.92, 0.87, 0.82]                            │
+│  }                                                                      │
+└─────────────────────────────────────────────────────────────────────────┘
+                             │
+                             ▼
+                        USER GETS ANSWER
+                     (with sources cited!)
+```
+
+### Document Processing Pipeline
+
+```
+┌────────────────────────────────────────────┐
+│  RAW DOCUMENTS (PDF, TXT, etc.)           │
+│  ────────────────────────────────         │
+│  Very long: 50+ pages                     │
+│  Unstructured: mixed formatting           │
+│  Unprocessed: extra whitespace            │
+└─────────────┬──────────────────────────────┘
+              │
+              ▼
+┌────────────────────────────────────────────┐
+│  CLEANING                                 │
+│  ──────────                               │
+│  ✓ Normalize whitespace                   │
+│  ✓ Remove special characters              │
+│  ✓ Standardize encoding                   │
+└─────────────┬──────────────────────────────┘
+              │
+              ▼
+┌────────────────────────────────────────────┐
+│  CHUNKING (Sliding Window)                │
+│  ──────────────────────────────           │
+│  Size: 500 words per chunk                │
+│  Overlap: 50 words                        │
+│                                           │
+│  Result: 100 chunks instead of 1         │
+└─────────────┬──────────────────────────────┘
+              │
+              ▼
+┌────────────────────────────────────────────┐
+│  EMBEDDING (Sentence Transformers)        │
+│  ──────────────────────────────────        │
+│  Model: all-MiniLM-L6-v2                  │
+│  Output: 384-dim vector per chunk         │
+│  Storage: In-memory vector store          │
+└─────────────┬──────────────────────────────┘
+              │
+              ▼
+┌────────────────────────────────────────────┐
+│  INDEXED & READY FOR RETRIEVAL            │
+│  ────────────────────────────────         │
+│  100 searchable vectors                   │
+│  Metadata preserved per chunk             │
+│  Sub-second retrieval (cosine similarity) │
+└────────────────────────────────────────────┘
+```
+
+---
+
+## �🎯 Configuration Options
 
 In `.env` file:
 
