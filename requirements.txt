@@ -1,0 +1,13 @@
+# Core dependencies for Advanced RAG Pipeline
+sentence-transformers==2.2.2
+numpy==1.24.3
+python-dotenv==1.0.0
+
+# Groq API
+groq==0.4.1
+
+# Vector database
+chromadb==0.3.21
+
+# Additional utilities
+requests==2.31.0
